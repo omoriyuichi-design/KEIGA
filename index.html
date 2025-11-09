@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+
+  <head>
+    <meta charset="UTF-8">
+    <title>Untitled</title>
+    
+
+  </head>
+    
+  <body>
+  <!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>トランプ対戦ゲーム（数字揃え版 + 裏面デザイン）</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    text-align: center;
+    margin: 20px;
+    background-color: #f0f0f0;
+  }
+  #game-board {
+    display: grid;
+    grid-template-columns: repeat(13, 50px);
+    grid-gap: 5px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  .card {
+    width: 50px;
+    height: 70px;
+    perspective: 1000px;
+    cursor: pointer;
+  }
+  .card-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.5s;
+    transform-style: preserve-3d;
+  }
+  .card.flipped .card-inner {
+    transform: rotateY(180deg);
+  }
+  .card-front, .card-back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 5px;
+    backface-visibility: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    user-select: none;
+  }
+  .card-front {
+    background-color: #f4f4f4;
+    color: #2e3d49;
+    transform: rotateY(180deg);
+  }
+  .card-back {
+    background: repeating-linear-gradient(
+      45deg,
+      #2e3d49,
+      #2e3d49 2px,
+      #3b4a59 2px,
+      #3b4a59 4px
+    );
+    color: white;
+  }
+  .matched .card-front {
+    background-color: #4caf50;
+    color: white;
+  }
+  #info {
+    font-size: 18px;
+    margin-bottom: 10px;
+  }
+  #timer {
+    font-size: 20px;
+    margin-bottom: 20px;
+  }
+</style>
+</head>
+<body>
+
+<h1>トランプ対戦ゲーム（数字揃え版）</h1>
+<div id="info"></div>
+<div id="timer"></div>
+<div id="game-board"></div>
+
+<script>
+const suits = ["♠","♣","♥","♦"];
+const numbers = ["A","2","3","4","5","6","7","8","9","10","J","Q","K"];
+let deck = [];
+let firstCard = null;
+let secondCard = null;
+let lockBoard = false;
+let playerTurn = 1;
+let scores = {1:0, 2:0};
+let timer = 20;
+let interval;
+
+// デッキ作成
+function createDeck() {
+  deck = [];
+  for(let suit of suits){
+    for(let num of numbers){
+      deck.push({symbol: suit+num, matched:false});
+    }
+  }
+}
+
+// シャッフル
+function shuffle(array) {
+  for (let i = array.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [array[i], array[j]] = [array[j], array[i]];
+  }
+  return array;
+}
+
+// ボード作成
+function createBoard() {
+  const shuffledDeck = shuffle(deck.slice());
+  const gameBoard = document.getElementById("game-board");
+  gameBoard.innerHTML = '';
+  shuffledDeck.forEach((card, index) => {
+    const cardDiv = document.createElement("div");
+    cardDiv.classList.add("card");
+    cardDiv.dataset.index = index;
+    cardDiv.dataset.symbol = card.symbol;
+
+    const cardInner = document.createElement("div");
+    cardInner.classList.add("card-inner");
+
+    const cardFront = document.createElement("div");
+    cardFront.classList.add("card-front");
+    cardFront.textContent = card.symbol;
+
+    const cardBack = document.createElement("div");
+    cardBack.classList.add("card-back");
+    cardBack.textContent = ""; // 裏面は模様のみ
+
+    cardInner.appendChild(cardFront);
+    cardInner.appendChild(cardBack);
+    cardDiv.appendChild(cardInner);
+
+    cardDiv.addEventListener("click", flipCard);
+    gameBoard.appendChild(cardDiv);
+  });
+  updateInfo();
+  startTimer();
+}
+
+// タイマー開始
+function startTimer() {
+  clearInterval(interval);
+  timer = 20;
+  document.getElementById("timer").textContent = `残り時間: ${timer}秒`;
+  interval = setInterval(() => {
+    timer--;
+    document.getElementById("timer").textContent = `残り時間: ${timer}秒`;
+    if(timer <= 0){
+      nextTurn();
+    }
+  }, 1000);
+}
+
+// カードをめくる
+function flipCard() {
+  if(lockBoard) return;
+  if(this === firstCard) return;
+  if(deck[this.dataset.index].matched) return;
+
+  this.classList.add("flipped");
+
+  if(!firstCard){
+    firstCard = this;
+  } else {
+    secondCard = this;
+    checkMatch();
+  }
+}
+
+// マッチ判定（数字が揃えばマッチ）
+function checkMatch() {
+  lockBoard = true;
+  const firstIndex = firstCard.dataset.index;
+  const secondIndex = secondCard.dataset.index;
+
+  const firstNumber = firstCard.dataset.symbol.slice(1);
+  const secondNumber = secondCard.dataset.symbol.slice(1);
+
+  if(firstNumber === secondNumber){
+    // matchedフラグ更新
+    deck[firstIndex].matched = true;
+    deck[secondIndex].matched = true;
+
+    firstCard.classList.add("matched");
+    secondCard.classList.add("matched");
+
+    scores[playerTurn]++;
+    resetTurn(true); // 同じプレイヤー続行
+
+    if(isGameOver()){
+      clearInterval(interval);
+      declareWinner();
+    }
+  } else {
+    setTimeout(() => {
+      firstCard.classList.remove("flipped");
+      secondCard.classList.remove("flipped");
+      resetTurn(false); // ターン交代
+    }, 1000);
+  }
+}
+
+// ターンリセット
+function resetTurn(stay=false){
+  firstCard = null;
+  secondCard = null;
+  lockBoard = false;
+  if(!stay) nextTurn();
+}
+
+// 次のプレイヤーに交代
+function nextTurn(){
+  playerTurn = playerTurn === 1 ? 2 : 1;
+  updateInfo();
+  startTimer();
+}
+
+// 情報更新
+function updateInfo(){
+  document.getElementById("info").textContent = `プレイヤー${playerTurn}のターン | スコア: 1=${scores[1]} 2=${scores[2]}`;
+}
+
+// ゲーム終了判定
+function isGameOver(){
+  return deck.every(card => card.matched);
+}
+
+// 勝者判定
+function declareWinner(){
+  if(scores[1] > scores[2]){
+    document.getElementById("info").textContent = `ゲーム終了！プレイヤー1の勝利！ スコア: 1=${scores[1]} 2=${scores[2]}`;
+  } else if(scores[2] > scores[1]){
+    document.getElementById("info").textContent = `ゲーム終了！プレイヤー2の勝利！ スコア: 1=${scores[1]} 2=${scores[2]}`;
+  } else {
+    document.getElementById("info").textContent = `ゲーム終了！引き分け！ スコア: 1=${scores[1]} 2=${scores[2]}`;
+  }
+}
+
+// 初期化
+createDeck();
+createBoard();
+
+</script>
+</body>
+</html>
+    
+  </body>
+  
+</html>
